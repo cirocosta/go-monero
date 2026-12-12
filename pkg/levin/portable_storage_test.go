@@ -101,6 +101,78 @@ func TestPortableStorage(t *testing.T) {
 		})
 	}, spec.Report(report.Log{}), spec.Parallel(), spec.Random())
 
+	spec.Run(t, "ReadAny/bool", func(t *testing.T, when spec.G, it spec.S) {
+		it("reads bool entries in portable storage", func() {
+			for _, testCase := range []struct {
+				name     string
+				value    byte
+				expected bool
+			}{
+				{name: "true", value: 1, expected: true},
+				{name: "false", value: 0, expected: false},
+			} {
+				bytes := []byte{
+					0x01, 0x11, 0x01, 0x01, // sig a
+					0x01, 0x01, 0x02, 0x01, // sig b
+					0x01, // format ver
+					0x04, // var_in(len(entries)) == 1
+					0x01, // len("b")
+					'b',
+					0x0b, // boost_serialized_bool
+					testCase.value,
+				}
+
+				ps, err := levin.NewPortableStorageFromBytes(bytes)
+				if !assert.NoError(t, err, testCase.name) {
+					continue
+				}
+				if assert.Len(t, ps.Entries, 1, testCase.name) {
+					assert.Equal(t, "b", ps.Entries[0].Name, testCase.name)
+					assert.Equal(t, testCase.expected, ps.Entries[0].Value, testCase.name)
+				}
+			}
+		})
+
+		it("reads bool arrays", func() {
+			n, value := levin.ReadAny([]byte{0x08, 0x01, 0x00}, levin.BoostSerializeTypeBool|levin.BoostSerializeFlagArray)
+
+			assert.Equal(t, 3, n)
+			assert.Equal(t, levin.Entries{{Value: true}, {Value: false}}, value)
+		})
+
+		it("reads a nested bool before the next field", func() {
+			bytes := []byte{
+				0x01, 0x11, 0x01, 0x01, // sig a
+				0x01, 0x01, 0x02, 0x01, // sig b
+				0x01, // format ver
+				0x08, // var_in(len(entries)) == 2
+				0x01, // len("n")
+				'n',
+				0x0c, // boost_serialized_object
+				0x04, // var_in(len(nested.entries)) == 1
+				0x01, // len("f")
+				'f',
+				0x0b, // boost_serialized_bool
+				0x01,
+				0x01, // len("t")
+				't',
+				0x08, // boost_serialized_uint8
+				0x2a,
+			}
+
+			ps, err := levin.NewPortableStorageFromBytes(bytes)
+			if !assert.NoError(t, err) {
+				return
+			}
+			if assert.Len(t, ps.Entries, 2) {
+				assert.Equal(t, "n", ps.Entries[0].Name)
+				assert.Equal(t, levin.Entries{{Name: "f", Value: true}}, ps.Entries[0].Value)
+				assert.Equal(t, "t", ps.Entries[1].Name)
+				assert.Equal(t, uint8(42), ps.Entries[1].Value)
+			}
+		})
+	}, spec.Report(report.Log{}), spec.Parallel(), spec.Random())
+
 	spec.Run(t, "ReadVarIn", func(t *testing.T, when spec.G, it spec.S) {
 		it("i <= 63", func() {
 			b := []byte{0x08}

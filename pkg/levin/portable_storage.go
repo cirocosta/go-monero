@@ -230,6 +230,14 @@ func ReadAny(bytes []byte, ttype byte) (int, interface{}) {
 		return idx, obj
 	}
 
+	if ttype == BoostSerializeTypeBool {
+		obj := bytes[idx] != 0
+		n += 1
+		idx += n
+
+		return idx, obj
+	}
+
 	if ttype == BoostSerializeTypeUint16 {
 		obj := binary.LittleEndian.Uint16(bytes[idx:])
 		n += 2
